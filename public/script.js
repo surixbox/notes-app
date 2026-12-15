@@ -1,4 +1,3 @@
-
 let noteForm = document.getElementById("note-form");
 let titleInput = document.getElementById("title");
 let contentInput = document.getElementById("content");
@@ -26,13 +25,15 @@ const template = `
     <div class="note-card">
         <h3 class="note-title">${note.title}</h3>
         <p class="note-content">${note.content}</p>
-        <button class="delete-btn" data-id="${note.id}">Delete</button>
+        <button class="delete-btn" data-id="${note._id}">Delete</button>
     </div>
 `;
                     notesContainer.innerHTML += template;
                 });
+                
             }
         });
+
 }
 
 loadNotes();

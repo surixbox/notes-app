@@ -1,22 +1,30 @@
-
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const url = require("url");
 
+const { MongoClient, ObjectId } = require("mongodb");
+
+const uri = "mongodb://localhost:27017";
+
+const client = new MongoClient(uri);
+
+const db = client.db("notes_app");
+
+const notesCollection = db.collection("notes");
+
 const server = http.createServer(async (req, res) => {
 
     if (req.url === "/api/notes" && req.method === "GET") {
 
-        const filePath = path.join(__dirname, "data", "notes.json");
-
         try {
-            const notesData = await fs.promises.readFile(filePath, "utf8");
+            const notesData = await notesCollection.find().toArray();
 
             res.writeHead(200, { "content-type": "application/json" });
-            res.end(notesData);
+            res.end(JSON.stringify(notesData));
 
         } catch (err) {
+            
             console.log("Error:", err);
 
             res.writeHead(500, { "content-type": "application/json" });
@@ -30,7 +38,6 @@ const server = http.createServer(async (req, res) => {
 
     if (req.url === "/api/notes" && req.method === "POST") {
 
-        const filePath = path.join(__dirname, "data", "notes.json");
 
         req.on("data", (chunk) => {
             body.push(chunk);
@@ -66,30 +73,22 @@ const server = http.createServer(async (req, res) => {
 
             try {
 
-                const existingData = await fs.promises.readFile(filePath, "utf8");
-
-                const notes = JSON.parse(existingData);
 
                 const newNote = {
-                    id: Date.now(),
                     title: noteData.title.trim(),
                     content: noteData.content.trim(),
                     createdAt: new Date(),
                 };
 
-                notes.push(newNote);
+                const result = await notesCollection.insertOne(newNote);
 
-                await fs.promises.writeFile(
-                    filePath,
-                    JSON.stringify(notes, null, 2)
-                );
 
                 res.writeHead(201, { "content-type": "application/json" });
+                newNote._id = result.insertedId;
                 res.end(JSON.stringify(newNote));
 
             } catch (err) {
                 console.log("Error:", err);
-
                 res.writeHead(500, { "content-type": "application/json" });
                 res.end(JSON.stringify({ message: "Failed to create note" }));
             }
@@ -99,17 +98,15 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    
+
 
     if (req.url.startsWith("/api/notes") && req.method === "DELETE") {
-
-        const filePath = path.join(__dirname, "data", "notes.json");
 
         const parsedUrl = url.parse(req.url, true);
 
         const id = parsedUrl.query.id;
 
-        if (!id || !/^\d+$/.test(id)) {
+        if (!id || !ObjectId.isValid(id)) {
             res.writeHead(400, { "content-type": "application/json" });
             res.end(JSON.stringify({ message: "Valid note ID is required" }));
             return;
@@ -117,24 +114,15 @@ const server = http.createServer(async (req, res) => {
 
         try {
 
-            const existingData = await fs.promises.readFile(filePath, "utf8");
+            const result = await notesCollection.deleteOne({
+                _id: new ObjectId(id)
+            });
 
-            const notes = JSON.parse(existingData);
-
-            const updatedNotes = notes.filter(
-                (note) => note.id !== Number(id)
-            );
-
-            if (updatedNotes.length === notes.length) {
+            if (result.deletedCount === 0) {
                 res.writeHead(404, { "content-type": "application/json" });
                 res.end(JSON.stringify({ message: "Note not found" }));
                 return;
             }
-
-            await fs.promises.writeFile(
-                filePath,
-                JSON.stringify(updatedNotes, null, 2)
-            );
 
             res.writeHead(200, { "content-type": "application/json" });
 
@@ -196,16 +184,25 @@ const server = http.createServer(async (req, res) => {
         res.end(data);
 
     });
-
 });
 
 
-const filePath = path.join(__dirname, "data", "notes.json");
 
-if (!fs.existsSync(filePath)) {
-    fs.writeFileSync(filePath, "[]");
+async function startServer() {
+
+    try {
+        await client.connect();
+
+        console.log("MongoDB connected successfully");
+
+        server.listen(3000, () => {
+            console.log("server is running on port 3000");
+        });
+
+    } catch (err) {
+        console.log("MongoDB connection failed:", err);
+    }
+
 }
 
-server.listen(3000, () => {
-    console.log("server is running on port 3000");
-});
+startServer();
